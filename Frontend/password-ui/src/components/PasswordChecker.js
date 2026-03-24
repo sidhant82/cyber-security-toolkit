@@ -5,28 +5,38 @@ function PasswordChecker() {
 const [password,setPassword]=useState("");
 const [result,setResult]=useState(null);
 
+// 🔥 NEW: Add leak password state
+const [leakPassword,setLeakPassword]=useState("");
+const [message,setMessage]=useState("");
+
+
+// -------- Strength Color --------
+
 const getStrengthColor = () => {
 
 if(!result) return "gray";
 
 if(result.strength.includes("Weak")) return "red";
 
-if(result.strength.includes("Medium")) return "yellow";
+if(result.strength.includes("Medium")) return "orange";
 
 return "lime";
 
 };
 
+
+// -------- Check Password --------
+
 const scanPassword = async ()=>{
+
+try{
 
 const res = await fetch("http://localhost:5000/check-password",{
 
 method:"POST",
-
 headers:{
 "Content-Type":"application/json"
 },
-
 body:JSON.stringify({password})
 
 });
@@ -35,13 +45,56 @@ const data = await res.json();
 
 setResult(data);
 
+}catch(err){
+console.log(err);
+}
+
 };
+
+
+// -------- 🔥 Add Leak Password --------
+
+const addLeakPassword = async ()=>{
+
+if(!leakPassword){
+setMessage("⚠ Enter password first");
+return;
+}
+
+try{
+
+const res = await fetch("http://localhost:5000/add-leak",{
+
+method:"POST",
+headers:{
+"Content-Type":"application/json"
+},
+body:JSON.stringify({password: leakPassword})
+
+});
+
+const data = await res.json();
+
+setMessage(data.message || "Added!");
+
+setLeakPassword("");
+
+}catch(err){
+setMessage("❌ Error adding password");
+}
+
+};
+
+
+// -------- UI --------
 
 return(
 
 <div className="card">
 
-<h1>Password Checker Dashboard</h1>
+<h1>Password Strength Analyzer with Breach Check Dashboard</h1>
+
+{/* -------- PASSWORD INPUT -------- */}
 
 <input
 type="password"
@@ -54,6 +107,9 @@ onChange={(e)=>setPassword(e.target.value)}
 Scan Password
 </button>
 
+
+{/* -------- RESULT -------- */}
+
 {result && (
 
 <div className="result">
@@ -64,14 +120,18 @@ Scan Password
 
 <div
 className="meter-bar"
-style={{background:getStrengthColor()}}
+style={{
+background:getStrengthColor(),
+width:
+result.strength.includes("Weak") ? "33%" :
+result.strength.includes("Medium") ? "66%" :
+"100%"
+}}
 ></div>
 
 </div>
 
 <p>{result.strength}</p>
-
-{/* ALERT MESSAGE FROM BACKEND */}
 
 <p style={{color:"red",fontWeight:"bold"}}>
 {result.alert}
@@ -97,10 +157,34 @@ Breach Status :
 
 )}
 
+
+{/* -------- 🔥 ADD LEAK PASSWORD -------- */}
+
+<div style={{marginTop:"30px"}}>
+
+<h3>🔥 Add Leaked Password</h3>
+
+<input
+type="text"
+placeholder="Enter leaked password..."
+value={leakPassword}
+onChange={(e)=>setLeakPassword(e.target.value)}
+/>
+
+<button onClick={addLeakPassword}>
+Add Leak
+</button>
+
+<p style={{color:"lime",marginTop:"10px"}}>
+{message}
+</p>
+
+</div>
+
 </div>
 
 )
 
 }
 
-export default PasswordChecker
+export default PasswordChecker;

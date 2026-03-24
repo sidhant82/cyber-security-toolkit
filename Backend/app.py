@@ -2,17 +2,23 @@ from flask import Flask, request, jsonify
 from flask_cors import CORS
 import re
 import hashlib
+import os
 
 app = Flask(__name__)
 CORS(app)
 
+LEAK_FILE = "leaked_passwords.txt"
+
 # -------- Load leaked passwords --------
 
-try:
-    with open("leaked_passwords.txt", "r") as file:
-        leaked_passwords = [line.strip().lower() for line in file.readlines()]
-except:
-    leaked_passwords = []
+def load_leaks():
+    if not os.path.exists(LEAK_FILE):
+        return []
+
+    with open(LEAK_FILE, "r") as file:
+        return [line.strip().lower() for line in file.readlines()]
+
+leaked_passwords = load_leaks()
 
 print("Loaded leaked passwords:", leaked_passwords)
 
@@ -25,25 +31,19 @@ def check_strength(password):
 
     if len(password) >= 8:
         score += 1
-
     if re.search("[A-Z]", password):
         score += 1
-
     if re.search("[a-z]", password):
         score += 1
-
     if re.search("[0-9]", password):
         score += 1
-
     if re.search("[@#$%^&*()!]", password):
         score += 1
 
     if score <= 2:
         return "Weak ❌"
-
     elif score <= 4:
         return "Medium ⚠️"
-
     else:
         return "Strong ✅"
 
@@ -72,7 +72,7 @@ def analyze_security(password):
     return issues
 
 
-# -------- API Route --------
+# -------- Check Password API --------
 
 @app.route("/check-password", methods=["POST"])
 def check_password():
@@ -80,32 +80,63 @@ def check_password():
     data = request.json
     password = data.get("password", "")
 
-    # Password strength
     strength = check_strength(password)
 
-    # Check leaked database
     if password.lower() in leaked_passwords:
-        alert = "⚠ This password is leaked. Please choose another password!"
+        alert = "⚠ This password is leaked!"
         breached = True
     else:
-        alert = "✅ Password not found in leaked database."
+        alert = "✅ Safe password"
         breached = False
 
-    # SHA1 hash
     sha1_hash = hashlib.sha1(password.encode()).hexdigest()
 
-    # Security suggestions
     analysis = analyze_security(password)
 
     return jsonify({
-
         "strength": strength,
         "breached": breached,
         "alert": alert,
         "sha1": sha1_hash,
         "analysis": analysis
-
     })
+
+
+# -------- 🔥 NEW: Add Leak Password API --------
+
+@app.route("/add-leak", methods=["POST"])
+def add_leak():
+
+    global leaked_passwords
+
+    data = request.json
+    password = data.get("password", "").strip().lower()
+
+    if not password:
+        return jsonify({"error": "Password empty"}), 400
+
+    if password in leaked_passwords:
+        return jsonify({"message": "Password already exists"}), 200
+
+    try:
+        with open(LEAK_FILE, "a") as f:
+            f.write(password + "\n")
+
+        leaked_passwords.append(password)
+
+        return jsonify({
+            "message": "🔥 Password added to leak database"
+        })
+
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+# -------- Optional: Get All Leaks --------
+
+@app.route("/get-leaks", methods=["GET"])
+def get_leaks():
+    return jsonify({"leaks": leaked_passwords})
 
 
 # -------- Run Server --------
